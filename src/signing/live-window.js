@@ -9,6 +9,7 @@ const { classifyCheckAliveBody } = require('./classify-check-alive');
 const { isTikTokLoginUrl } = require('../session/is-login-url');
 const { createRoomGuard } = require('./room-guard');
 const { DEFAULT_SESSION_PARTITION } = require('../session/tiktok-session');
+const { attachDiagnostics } = require('../diag/attach-diagnostics');
 
 const WS_URL_PATTERN = /webcast-ws\.tiktok\.com\/webcast\/im\/ws_proxy/;
 const ROOM_ENTER_PATTERN = /webcast\/room\/enter\//;
@@ -101,8 +102,10 @@ class AuthRequiredError extends Error {
 // modulo solo escucha, via CDP, los frames que ya llegaron correctamente
 // firmados y autenticados, y los decodifica. No arma ni firma nada propio.
 class LiveWindow extends EventEmitter {
-  constructor(username, { partition = DEFAULT_SESSION_PARTITION } = {}) {
+  constructor(username, { partition = DEFAULT_SESSION_PARTITION, diagnostics = false } = {}) {
     super();
+    this.diagnostics = diagnostics;
+    this.diag = null;
     this.username = username;
     this.partition = partition;
     this.win = null;
@@ -151,6 +154,7 @@ class LiveWindow extends EventEmitter {
     this.dbg = this.win.webContents.debugger;
     this.dbg.attach();
     await this.dbg.sendCommand('Network.enable');
+    if (this.diagnostics) this._startDiagnostics();
 
     // TikTok mismo pollea este endpoint cada ~6s durante toda la sesion (ver
     // README#protocolo-de-red) — se escucha via CDP igual que room/enter en
@@ -346,11 +350,26 @@ class LiveWindow extends EventEmitter {
       });
     });
 
+    if (this.diag) this.diag.connected();
     this.win.webContents.on('destroyed', () => this.emit('close'));
     return { roomInfo };
   }
 
+  _startDiagnostics() {
+    try {
+      this.diag = attachDiagnostics({ liveWindow: this, win: this.win, dbg: this.dbg });
+    } catch (_) {
+      this.diag = null; // sin diagnostico, la conexion sigue igual
+    }
+  }
+
+  /** Foto del diagnostico, o null si esta apagado. */
+  getDiagnostics() {
+    return this.diag ? this.diag.snapshot() : null;
+  }
+
   disconnect() {
+    if (this.diag) this.diag.stop();
     if (this.win && !this.win.isDestroyed()) this.win.destroy();
   }
 }
