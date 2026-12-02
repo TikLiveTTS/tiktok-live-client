@@ -3,6 +3,7 @@
 const { EventEmitter } = require('events');
 const { BrowserWindow, screen, session } = require('electron');
 const { decodeWsFrame } = require('../decode/decode-ws-frame');
+const { describeBadFrame } = require('../decode/describe-bad-frame');
 const { classifyRoomEnterBody } = require('./classify-room-enter');
 const { classifyCheckAliveBody } = require('./classify-check-alive');
 const { isTikTokLoginUrl } = require('../session/is-login-url');
@@ -207,6 +208,7 @@ class LiveWindow extends EventEmitter {
       this.win.webContents.on('did-start-navigation', onNavigation);
       this.win.webContents.on('will-redirect', onNavigation);
 
+      const sockets = new Map(); // requestId -> socket, solo para diagnosticar frames ilegibles
       this.dbg.on('message', (_event, method, params) => {
         if (method === 'Network.responseReceived' && ROOM_ENTER_PATTERN.test(params.response.url || '')) {
           pendingRoomEnter.set(params.requestId, true);
@@ -299,6 +301,9 @@ class LiveWindow extends EventEmitter {
 
         // A partir de aca, frames reales del WS de TikTok — la conexion, el
         // signing y todo el protocolo interno ya los resolvio la pagina.
+        if (method === 'Network.webSocketCreated') {
+          sockets.set(params.requestId, { url: params.url, isWebcast: WS_URL_PATTERN.test(params.url), framesOk: 0 });
+        }
         if (method === 'Network.webSocketCreated' && WS_URL_PATTERN.test(params.url)) {
           const newRoomId = roomGuard.onWebSocket(params.url);
           if (newRoomId) onRoomChanged(newRoomId);
@@ -312,8 +317,12 @@ class LiveWindow extends EventEmitter {
           let decoded;
           try {
             decoded = decodeWsFrame(buf);
+            const socket = sockets.get(params.requestId);
+            if (socket) socket.framesOk += 1;
           } catch (err) {
-            this.emit('error', new Error(`Frame WS no decodificable: ${err.message}`));
+            const error = new Error(`Frame WS no decodificable: ${err.message}`);
+            error.frame = describeBadFrame(buf, sockets.get(params.requestId));
+            this.emit('error', error);
             return;
           }
           // Un mensaje de otra sala nunca se reenvia (ni cuenta como salud:
