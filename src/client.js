@@ -59,15 +59,18 @@ class TikTokLiveClient extends EventEmitter {
   // `partition`: particion de sesion de Electron para la ventana invisible
   // (default: DEFAULT_SESSION_PARTITION). Tiene que ser la misma que se le
   // pasa a openTikTokLoginWindow/clearTikTokSession para que el login aplique.
-  constructor(username, { partition } = {}) {
+  // `diagnostics`: activa los eventos 'diag' (solo agregados, ver src/diag/).
+  constructor(username, { partition, diagnostics = false } = {}) {
     super();
+    this.diagnostics = diagnostics;
     this.username = username;
     this.partition = partition;
     this.liveWindow = null;
   }
 
   async connect() {
-    this.liveWindow = new LiveWindow(this.username, { partition: this.partition });
+    this.liveWindow = new LiveWindow(this.username, { partition: this.partition, diagnostics: this.diagnostics });
+    this.liveWindow.on('diag', (report) => this.emit('diag', report));
 
     this.liveWindow.on('message', ({ method, data }) => {
       if (!data) return;
@@ -96,6 +99,10 @@ class TikTokLiveClient extends EventEmitter {
 
     const { roomInfo } = await this.liveWindow.connect();
     return { roomInfo };
+  }
+
+  getDiagnostics() {
+    return this.liveWindow ? this.liveWindow.getDiagnostics() : null;
   }
 
   disconnect() {
