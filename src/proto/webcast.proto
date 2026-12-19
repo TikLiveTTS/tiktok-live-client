@@ -106,6 +106,7 @@ message DisplayText {
 message User {
   uint64 userIdNumeric = 1;
   string nickname = 3;
+  Image avatarThumb = 9; // foto de perfil: viene en todos los mensajes con usuario
   string uniqueId = 38;
   string secUid = 46;
   // Lista de badges (nivel, club de fans, etc). Repetido — un usuario sin
@@ -118,6 +119,10 @@ message User {
 // lo es (mismo live, mismo momento): el que SI es fan tiene una entrada acá
 // cuyo icono contiene "fans_badge_icon"; el que no, no la tiene (puede tener
 // otros badges igual, ej. de nivel — el icono es el discriminador real).
+message Image {
+  repeated string urlList = 1;
+}
+
 message Badge {
   BadgeDetail detail = 23;
 }
