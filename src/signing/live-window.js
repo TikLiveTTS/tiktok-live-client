@@ -317,15 +317,17 @@ class LiveWindow extends EventEmitter {
           if (roomChanged) return;
           const { payloadData, opcode } = params.response;
           if (opcode !== 2) return; // solo frames binarios (protobuf)
+          // La pagina abre otros WebSockets (mensajeria, etc.): no son el chat.
+          const socket = sockets.get(params.requestId);
+          if (socket && !socket.isWebcast) return;
           const buf = Buffer.from(payloadData, 'base64');
           let decoded;
           try {
             decoded = decodeWsFrame(buf);
-            const socket = sockets.get(params.requestId);
             if (socket) socket.framesOk += 1;
           } catch (err) {
             const error = new Error(`Frame WS no decodificable: ${err.message}`);
-            error.frame = describeBadFrame(buf, sockets.get(params.requestId));
+            error.frame = describeBadFrame(buf, socket);
             this.emit('error', error);
             return;
           }
