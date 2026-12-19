@@ -165,7 +165,7 @@ para poder: (a) tratar a un fan club member como "ya sigue" sin depender del
 evento `follow` (muchos fans viejos nunca disparan un follow nuevo), y (b)
 filtrar el TTS para leer solo chat de miembros del club de fans si se quiere.
 
-- **`chat`**: `{ comment, nickname, uniqueId, msgId, createTime, isFanClubMember }`
+- **`chat`**: `{ comment, nickname, uniqueId, msgId, createTime, isFanClubMember, avatarUrl }`
   - `comment` vacío o solo espacios → el emisor NO dispara el evento (mismo
     filtro que ya aplica TikLiveTTS, para no duplicar el guard en el consumidor).
   - `msgId` es el id de mensaje del server (string), único por mensaje — se
@@ -178,20 +178,14 @@ filtrar el TTS para leer solo chat de miembros del club de fans si se quiere.
     alto visto hasta el momento; el consumidor decide si solo le interesa la
     última actualización antes de un gap de tiempo, o si prefiere mostrar el
     total actualizándose en vivo.
-- **`like`**: `{ uniqueId, nickname, likeCount, isFanClubMember }`
-- **`member`**: `{ uniqueId, nickname, isFanClubMember }` — alguien entra a la sala.
+- **`like`**: `{ uniqueId, nickname, likeCount, isFanClubMember, avatarUrl }`
+- **`member`**: `{ uniqueId, nickname, isFanClubMember, avatarUrl }` — alguien entra a la sala.
 - **`follow`**: `{ uniqueId, nickname, avatarUrl }`
 - **`share`**: `{ uniqueId, nickname, avatarUrl }`
 
-`avatarUrl` (`follow`/`share`/`gift` únicamente, no `like`/`member`): TikTok no
-manda la foto de perfil en el frame WS del evento (confirmado contra
-fixtures reales) — se resuelve aparte con una `BrowserWindow` oculta que
-carga `tiktok.com/@uniqueId` (mismo patrón que `LiveWindow`, ver
-`src/signing/fetch-avatar.js`), cacheada por `uniqueId` durante la sesión.
-Nunca rechaza ni bloquea indefinidamente: ante timeout/anti-bot/red, el
-evento se emite igual con `avatarUrl: null`. Deliberadamente no se resuelve
-para `like`/`member` — son de alta frecuencia (decenas/segundo en un live
-grande) y abrir una ventana por usuario nuevo en esa cadencia no escala.
+`avatarUrl` (en `chat`, `gift`, `like`, `member`, `follow` y `share`): la foto de
+perfil viene en el propio frame (`User.avatarThumb`, campo 9). Es una URL firmada
+de TikTok que caduca; `null` si el usuario no la trae.
 - **`roomUserSeq`**: `{ viewerCount }` — cantidad de viewers en vivo, empuja
   actualizaciones periódicas (no es polling propio, es lo que ya manda
   TikTok por el WS).
